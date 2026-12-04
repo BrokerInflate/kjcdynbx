@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import worker, {
   detectImageMime,
   readImageDimensions,
@@ -29,7 +30,6 @@ function webpFixture(width = 640, height = 800) {
   return bytes;
 }
 function makeCtx() {
-  const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(":memory:");
   const sql = {
     exec(query, ...bindings) {
