@@ -87,3 +87,6 @@ Durable Object namespace создаётся при deploy через migration v
 Требуется Node.js 22.5 или новее. Запуск: npm test. Тесты покрывают сигнатуры JPEG/PNG/WebP, MIME spoofing, ограничения размеров и пикселей, потоковый лимит тела, HMAC IP, same-origin, fail-closed, rate limit и дневную квоту.
 
 Перед включением AI необходимо подключить Turnstile widget с action analyze, добавить явное согласие на передачу фотографий выбранному AI-провайдеру, реализовать inference и вызывать reserveDailyQuota(env) непосредственно перед реальным запросом к модели. Проверить условия обработки фотографий у провайдера.
+
+
+**CSP note:** when the Turnstile widget is added to the page, update the Worker Content-Security-Policy to allow only the Cloudflare Turnstile script, frame and connection origins required by its current documentation. The current policy intentionally blocks third-party frames until that integration is implemented.
