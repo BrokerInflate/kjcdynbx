@@ -188,3 +188,14 @@ test("Durable Object guard enforces a global daily quota of 20", () => {
     assert.equal(blocked.limit, 20);
   } finally { db.close(); }
 });
+
+
+test("adds security headers to static site responses", async () => {
+  const response = await worker.fetch(new Request("https://barberlab-kontur.artixxxxx.workers.dev/"), {
+    ASSETS: { fetch: async () => new Response("<html></html>", { headers: { "content-type": "text/html" } }) }
+  });
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.match(response.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+});
