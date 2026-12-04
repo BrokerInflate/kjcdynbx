@@ -1,0 +1,65 @@
+// Public activation requires explicit server flag plus all security bindings.
+(async()=>{
+ const panel=document.querySelector("#cloudConsent"), consent=document.querySelector("#consent"), output=document.querySelector("#cloudResult");
+ let config;
+ try{const r=await fetch("/api/config",{cache:"no-store"});if(!r.ok)return;config=await r.json()}catch{return}
+ if(config.enabled!==true||typeof config.siteKey!=="string")return;
+ let widget, token="", busy=false;
+ const load=document.createElement("script");load.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";load.async=true;
+ load.onload=()=>{widget=turnstile.render("#challenge",{sitekey:config.siteKey,action:"analyze",theme:"dark",callback:t=>{token=t},"expired-callback":()=>{token=""},"error-callback":()=>{token="";tell("Не удалось пройти проверку безопасности.",true)}})};
+ load.onerror=()=>tell("Защита не загрузилась. Обнови страницу.",true);
+ document.head.append(load);panel.hidden=false;
+ analyze.textContent="НАЧАТЬ AI-АНАЛИЗ ↗";
+ document.querySelector(".privacy").textContent="Фото отправляются в Cloudflare только после согласия и нажатия кнопки анализа. Приложение не сохраняет их в базе. Результат — ориентир для консультации.";
+ document.querySelector(".hero p").textContent="Загрузи снимки и получи персональные рекомендации по форме лица, волосам и стрижкам.";
+ document.querySelector(".feature-section .section-note").textContent="Персональный анализ по фотографиям. Фотореалистичная примерка пока не подключена.";
+ const faq=document.querySelectorAll(".faq details");if(faq[1])faq[1].querySelector("p").textContent="Снимки хранятся в памяти браузера до удаления или обновления. При согласии и запуске анализа уменьшенные копии передаются в Cloudflare Workers AI. Приложение не записывает фото в хранилище.";
+ if(faq[2])faq[2].querySelector("p").textContent="Текстовые рекомендации доступны; фотореалистичная примерка пока не подключена.";
+ async function optimize(photo){
+   const image=new Image();image.src=photo.url;await image.decode();
+   const scale=Math.min(1,1280/Math.max(image.naturalWidth,image.naturalHeight));
+   const c=document.createElement("canvas");c.width=Math.round(image.naturalWidth*scale);c.height=Math.round(image.naturalHeight*scale);
+   if(Math.min(c.width,c.height)<256)throw Error("Слишком узкое фото. Выбери другой кадр.");
+   const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(image,0,0,c.width,c.height);
+   const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",.84));c.width=c.height=1;
+   if(!blob||blob.size>1024*1024)throw Error("Не удалось уменьшить фото. Выбери другой снимок.");return blob;
+ }
+ function node(tag,text,cls){const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e}
+ function show(data){
+   output.replaceChildren();output.hidden=true;
+   document.querySelector("#resultTitle").textContent=data.status==="retake"?"Нужно уточнить фотографии":"Твоя карта стиля";
+   document.querySelector("#resultText").textContent=data.status==="retake"?data.message:"Оценка по видимым признакам · уверенность: "+({low:"низкая",medium:"средняя",high:"высокая"}[data.confidence]||"не определена")+". "+data.notes;
+   if(data.status==="ok"){
+     const grid=node("div","","analysis-metrics");
+     for(const [key,label] of Object.entries({face:"◎ Форма лица",texture:"≋ Тип волос",density:"▥ Видимая густота",length:"↗ Оптимальная длина",beard:"◇ Борода"})){
+       const card=node("div","","metric");card.append(node("small",label),node("strong",data.metrics[key]));grid.append(card)
+     }
+     output.append(grid);
+     for(const [key,label] of Object.entries({best:"01 / Лучшие варианты",alternatives:"02 / Альтернативы",avoid:"03 / Менее подходящие"})){
+       const section=node("section","","analysis-group");section.dataset.kind=key;section.append(node("h3",label));
+       const cards=node("div","","cards");for(const s of data.groups[key]){const card=node("article","","look");card.append(node("b",s.name),node("p",s.reason),node("small",s.feasibility));cards.append(card)}section.append(cards);output.append(section)
+     }
+     output.append(node("p","Варианты пока без виртуальной примерки. Итоговую форму и укладку обсуди с Имраном.","section-note"));output.hidden=false;
+   }
+   result.style.display="block";result.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+ }
+ analyze.onclick=async()=>{
+   if(busy||validating||photos.filter(Boolean).length!==count)return;
+   if(!consent.checked){tell("Подтверди согласие на обработку фото.",true);return}
+   if(!token){tell("Дождись проверки безопасности.",true);return}
+   busy=true;validating=true;analyze.disabled=true;const ticket=revision, snapshot=photos.slice(), mode=count;
+   output.hidden=true;result.style.display="none";tell("Подготавливаем снимки…");
+   const controls=[...document.querySelectorAll(".mode button,.slot button"),clearPhotos,choosePhotos,consent];
+   controls.forEach(e=>e.disabled=true);
+   try{
+     const fd=new FormData();for(let i=0;i<snapshot.length;i++){fd.append("photos",await optimize(snapshot[i]),"photo-"+i+".jpg")}
+     if(ticket!==revision||!consent.checked)throw Error("Фотографии изменились.");
+     fd.append("mode",String(mode));fd.append("consent","yes");fd.append("cf-turnstile-response",token);
+     tell("AI анализирует форму лица и волосы…");
+     const response=await fetch("/api/analyze",{method:"POST",body:fd,signal:AbortSignal.timeout(90000)});
+     const data=await response.json();if(!response.ok)throw Error(data.message||"Анализ недоступен.");
+     if(ticket===revision){show(data.result);tell(data.result.status==="retake"?"Нужны другие фотографии.":"Анализ завершён.")}
+   }catch(e){if(ticket===revision)tell(e.name==="TimeoutError"?"Превышено время ожидания. Запрос мог уже расходовать квоту.":e.message||"Ошибка анализа.",true)}
+   finally{token="";if(widget!==undefined)try{turnstile.reset(widget)}catch{};controls.forEach(e=>e.disabled=false);busy=false;validating=false;render()}
+ };
+})();

@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {parseAnalysis,infer,enabled,STYLES} from "../src/analysis.js";
+const keys=Object.keys(STYLES);
+const row=id=>({id,reason:"Учитывает форму лица",feasibility:"Сейчас"});
+const example=()=>({status:"ok",metrics:{face:"Овальная",texture:"Прямые",density:"Неясно по фото",length:"4–6 см",beard:"Короткая"},confidence:"high",notes:"Оценка предварительная",groups:{best:keys.slice(0,3).map(row),alternatives:keys.slice(3,6).map(row),avoid:keys.slice(6,9).map(row)}});
+const wrap=x=>({choices:[{message:{content:JSON.stringify(x)}}]});
+test("valid model output has nine unique catalogue styles",()=>assert.equal(new Set(Object.values(parseAnalysis(wrap(example())).groups).flat().map(x=>x.id)).size,9));
+test("duplicate or unknown styles are rejected",()=>{const x=example();x.groups.best[0].id=x.groups.avoid[0].id;assert.throws(()=>parseAnalysis(wrap(x)));x.groups.best[0].id="unknown";assert.throws(()=>parseAnalysis(wrap(x)))});
+test("retake is returned without fabricated recommendations",()=>assert.deepEqual(parseAnalysis(wrap({status:"retake",message:"Пересними анфас"})),{status:"retake",message:"Пересними анфас"}));
+test("invalid or truncated outputs fail",()=>{assert.throws(()=>parseAnalysis({response:"{"}));const x=example();x.groups.best.pop();assert.throws(()=>parseAnalysis(wrap(x)))});
+test("one photo confidence capped, one call, images supplied",async()=>{let calls=0;const r=await infer({run:async(model,params)=>{calls++;assert.equal(params.messages[0].content.filter(p=>p.type==="image_url").length,1);return wrap(example())}},["data:image/jpeg;base64,abc"]);assert.equal(calls,1);assert.equal(r.confidence,"medium")});
+test("activation fails closed",()=>{assert.equal(enabled({AI_ENABLED:"false"}),false);assert.equal(enabled({AI_ENABLED:"true",AI:{run(){}}}),false)});

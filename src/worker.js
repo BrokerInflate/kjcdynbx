@@ -1,3 +1,4 @@
+import { enabled, infer } from "./analysis.js";
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGES = 5;
 const MAX_TOTAL_FILE_BYTES = 20 * 1024 * 1024;
@@ -21,7 +22,7 @@ export default {
 
     if (url.pathname === "/api/health") {
       if (request.method !== "GET") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
-      return json({ status: "ok", analysis: "not_implemented", photoStorage: "disabled" });
+      return json({ status: "ok", analysis: enabled(env) ? "enabled" : "disabled", photoStorage: "disabled" });
     }
 
     if (url.pathname === "/api/security-status") {
@@ -30,8 +31,13 @@ export default {
         rateGuard: Boolean(env.ANALYSIS_GUARD),
         turnstileSecret: Boolean(env.TURNSTILE_SECRET_KEY),
         turnstileHostname: Boolean(env.TURNSTILE_HOSTNAME),
-        analysis: "disabled"
+        analysis: enabled(env) ? "enabled" : "disabled"
       });
+    }
+
+    if (url.pathname === "/api/config" && request.method === "GET") {
+      const active=enabled(env);
+      return json({ enabled:active, siteKey:active?env.TURNSTILE_SITE_KEY:null });
     }
 
     if (url.pathname === "/api/analyze") {
@@ -52,7 +58,7 @@ export default {
     headers.set("cross-origin-opener-policy", "same-origin");
     headers.set("cross-origin-resource-policy", "same-origin");
     headers.set("strict-transport-security", "max-age=31536000");
-    headers.set("content-security-policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src 'none'");
+    headers.set("content-security-policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com");
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
@@ -93,7 +99,7 @@ async function handleAnalyze(request, env) {
   try {
     const ipHash = await hmacSha256(env.TURNSTILE_SECRET_KEY, ipAddress);
     const rate = await callGuard(env, "rate", { ipHash });
-    if (!rate.allowed) {
+    if (rate.allowed !== true) {
       return json(
         { error: "RATE_LIMITED", message: "Слишком много попыток. Попробуй немного позже." },
         429,
@@ -160,12 +166,27 @@ async function handleAnalyze(request, env) {
     }
   }
 
-  // Reserve the global daily allowance immediately before the real model call is implemented.
-  // The model is intentionally disabled, so the current preview flow never consumes AI quota.
-  return json({
-    error: "AI_NOT_IMPLEMENTED",
-    message: "Защита запроса пройдена. Обработчик AI-анализа ещё не подключён; фотографии не сохранялись."
-  }, 503);
+  if (!enabled(env)) return json({error:"AI_NOT_IMPLEMENTED",message:"Облачный анализ пока отключён."},503);
+  if(form.get("consent")!=="yes")return json({error:"CONSENT_REQUIRED",message:"Подтверди согласие на облачную обработку."},403);
+  if(![1,3,5].includes(photos.length)||String(photos.length)!==form.get("mode"))return json({error:"INVALID_MODE",message:"Добавь все фотографии выбранного режима."},400);
+  const images=[];
+  for(const file of photos){
+    const checked=await inspectImageFile(file);
+    if(!checked.ok||checked.mime!=="image/jpeg"||file.size>1024*1024||Math.max(checked.width,checked.height)>1280)
+      return json({error:"OPTIMIZATION_REQUIRED",message:"Не удалось подготовить фото. Загрузи их через интерфейс сайта."},400);
+    const bytes=new Uint8Array(await file.arrayBuffer());let binary="";
+    for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    images.push("data:image/jpeg;base64,"+btoa(binary));
+  }
+  let quota;
+  try{quota=await reserveDailyQuota(env)}catch{return json({error:"QUOTA_UNAVAILABLE",message:"Не удалось проверить дневной лимит."},503)}
+  if(quota.allowed!==true)return json({error:"DAILY_LIMIT",message:"Дневной лимит исчерпан. Попробуй завтра."},429);
+  // One reservation for one inference attempt; no automatic retries or refund on failure.
+  try{
+    const result=await infer(env.AI,images);
+    return json({result});
+  }catch{return json({error:"ANALYSIS_FAILED",message:"Не удалось получить корректный результат. Попробуй позже; автоматический повтор отключён."},502)}
+
 }
 
 export class AnalysisGuard {

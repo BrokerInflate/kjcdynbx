@@ -31,6 +31,10 @@
     }
   ],
   "vars": {
-    "TURNSTILE_HOSTNAME": "barberlab-kontur.artixxxxx.workers.dev"
+    "TURNSTILE_HOSTNAME": "barberlab-kontur.artixxxxx.workers.dev",
+    "AI_ENABLED": "false"
+  },
+  "ai": {
+    "binding": "AI"
   }
 }
