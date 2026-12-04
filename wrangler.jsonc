@@ -7,5 +7,24 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ANALYSIS_GUARD",
+        "class_name": "AnalysisGuard"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AnalysisGuard"
+      ]
+    }
+  ],
+  "vars": {
+    "TURNSTILE_HOSTNAME": "barberlab-kontur.artixxxxx.workers.dev"
   }
 }
