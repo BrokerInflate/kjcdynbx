@@ -66,7 +66,7 @@
      fd.append("mode",String(mode));fd.append("consent","yes");fd.append("cf-turnstile-response",token);
      tell("AI анализирует форму лица и волосы…");
      const response=await fetch("/api/analyze",{method:"POST",body:fd,signal:AbortSignal.timeout(90000)});
-     const data=await response.json();if(!response.ok)throw Error(data.message||"Анализ недоступен.");
+     const data=await response.json().catch(()=>null);if(!response.ok||!data?.result)throw Error(data?.message||"Сервис анализа временно недоступен.");
      if(ticket===revision){show(data.result);tell(data.result.status==="retake"?"Нужны другие фотографии.":"Анализ завершён.")}
    }catch(e){if(ticket===revision)tell(e.name==="TimeoutError"?"Превышено время ожидания. Запрос мог уже расходовать квоту.":e.message||"Ошибка анализа.",true)}
    finally{token="";if(widget!==undefined)try{turnstile.reset(widget)}catch{};controls.forEach(e=>e.disabled=false);busy=false;validating=false;tryButton.disabled=!config.tryon;render()}
@@ -82,12 +82,12 @@
    const controls=[...document.querySelectorAll(".mode button,.slot button"),clearPhotos,choosePhotos,consent,hair,beard,tryButton];
    controls.forEach(e=>e.disabled=true);tryStatus.textContent="Подготавливаем фото…";
    try{
-     const fd=new FormData();fd.append("photos",await optimize(snapshot,512),"front.jpg");
+     const fd=new FormData();fd.append("photos",await optimize(snapshot,511),"front.jpg");
      if(ticket!==revision||!consent.checked)throw Error("Фотография изменена.");
      fd.append("mode","1");fd.append("consent","yes");fd.append("cf-turnstile-response",token);fd.append("hair",h);fd.append("beard",b);
      tryStatus.textContent="AI создаёт примерку…";
      const response=await fetch("/api/tryon",{method:"POST",body:fd,signal:AbortSignal.timeout(90000)});
-     const data=await response.json();if(!response.ok)throw Error(data.message||"Примерка недоступна.");
+     const data=await response.json().catch(()=>null);if(!response.ok||!data?.result)throw Error(data?.message||"Сервис примерки временно недоступен.");
      if(ticket!==revision)return;
      if(!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(data.result?.image||""))throw Error("Некорректное изображение.");
      original.src=snapshot.url;edited.src=data.result.image;

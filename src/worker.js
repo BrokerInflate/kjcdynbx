@@ -37,9 +37,22 @@ export default {
       });
     }
 
+    if (url.pathname === "/api/readiness" && request.method === "GET") {
+      const checks = {
+        aiBinding: typeof env.AI?.run === "function",
+        quotaBinding: Boolean(env.ANALYSIS_GUARD),
+        turnstileSiteKey: Boolean(env.TURNSTILE_SITE_KEY),
+        turnstileSecret: Boolean(env.TURNSTILE_SECRET_KEY),
+        hostnameMatches: env.TURNSTILE_HOSTNAME === url.hostname,
+        analysisFlag: env.AI_ENABLED === "true",
+        tryonFlag: env.TRYON_ENABLED === "true"
+      };
+      return json({version:"0.3.1",checks,analysis:enabled(env)&&checks.hostnameMatches,tryon:tryonEnabled(env)&&checks.hostnameMatches,probe:"configuration_only"});
+    }
+
     if (url.pathname === "/api/config" && request.method === "GET") {
-      const active=enabled(env);
-      return json({ enabled:active, siteKey:active?env.TURNSTILE_SITE_KEY:null, tryon:tryonEnabled(env), styles:catalogue() });
+      const active=enabled(env)&&env.TURNSTILE_HOSTNAME===url.hostname;
+      return json({ enabled:active, siteKey:active?env.TURNSTILE_SITE_KEY:null, tryon:active&&tryonEnabled(env), styles:catalogue() });
     }
 
     if (url.pathname === "/api/analyze" || url.pathname === "/api/tryon") {
@@ -177,7 +190,7 @@ async function handleAnalyze(request, env, isTryon = false) {
     if(photos.length!==1)return json({error:"INVALID_PHOTO_COUNT",message:"Для примерки нужен один снимок анфас."},400);
     try{makeTryonPrompt(hair,beard)}catch{return json({error:"INVALID_STYLE",message:"Выбери причёску или бороду для изменения."},400)}
     const info=await inspectImageFile(photos[0]);
-    if(!info.ok||info.mime!=="image/jpeg"||Math.max(info.width,info.height)>512||photos[0].size>1024*1024)return json({error:"OPTIMIZATION_REQUIRED",message:"Не удалось подготовить снимок для примерки."},400);
+    if(!info.ok||info.mime!=="image/jpeg"||Math.max(info.width,info.height)>=512||photos[0].size>1024*1024)return json({error:"OPTIMIZATION_REQUIRED",message:"Не удалось подготовить снимок для примерки."},400);
     let quota;
     try{quota=await callGuard(env,"reserve-tryon")}catch{return json({error:"QUOTA_UNAVAILABLE",message:"Не удалось проверить дневной лимит."},503)}
     if(quota.allowed!==true)return json({error:"DAILY_LIMIT",message:"Дневной лимит примерок или общая квота исчерпаны. Попробуй завтра."},429);
