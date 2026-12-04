@@ -84,9 +84,18 @@ Durable Object namespace создаётся при deploy через migration v
 
 ### Тесты
 
-Требуется Node.js 22.5 или новее. Запуск: npm test. Тесты покрывают сигнатуры JPEG/PNG/WebP, MIME spoofing, ограничения размеров и пикселей, потоковый лимит тела, HMAC IP, same-origin, fail-closed, rate limit и дневную квоту.
+Требуется Node.js 22.13 или новее. Запуск: npm test. Тесты покрывают сигнатуры JPEG/PNG/WebP, MIME spoofing, ограничения размеров и пикселей, потоковый лимит тела, HMAC IP, same-origin, fail-closed, rate limit и дневную квоту.
 
 Перед включением AI необходимо подключить Turnstile widget с action analyze, добавить явное согласие на передачу фотографий выбранному AI-провайдеру, реализовать inference и вызывать reserveDailyQuota(env) непосредственно перед реальным запросом к модели. Проверить условия обработки фотографий у провайдера.
 
 
 **CSP note:** when the Turnstile widget is added to the page, update the Worker Content-Security-Policy to allow only the Cloudflare Turnstile script, frame and connection origins required by its current documentation. The current policy intentionally blocks third-party frames until that integration is implemented.
+
+
+## Обновление интерфейса и маршрутизации
+
+- Наглядные схемы пяти ракурсов, прогресс загрузки, кнопка очистки, памятка и блок о мастере. Выбранный режим 1/3/5 требует заполнения всех его слотов. При смене режима или снимка старый результат скрывается.
+- Локальная проверка сигнатуры, читаемости изображения в браузере и размеров: от 256 px на сторону, до 12 000 px и 40 Мп. Желательно от 720 px на сторону. HEIC пока отклоняется с пояснением.
+- Маршруты /, /index.html, /api и /api/* направляются сначала в Worker, чтобы API не подменялся HTML при открытии из адресной строки, а главная получала заголовки защиты.
+- Тесты интерфейса используют имитацию DOM и декодирования; они не заменяют реальную проверку Safari/Chrome. GitHub Actions запускает npm test на Node 24. Статус выполнения проверяется во вкладке Actions.
+- Глобальный дневной счётчик подготовлен, но не вызывается, пока реальный AI отключён. Перед подключением inference обязательна проверка Turnstile и вызов резервирования квоты, а также сверка затрат модели. Серверная проверка сигнатуры не равна полному декодированию файла.
