@@ -47,7 +47,7 @@ export default {
         analysisFlag: env.AI_ENABLED === "true",
         tryonFlag: env.TRYON_ENABLED === "true"
       };
-      return json({version:"0.3.1",checks,analysis:enabled(env)&&checks.hostnameMatches,tryon:tryonEnabled(env)&&checks.hostnameMatches,probe:"configuration_only"});
+      return json({version:"0.3.2",checks,analysis:enabled(env)&&checks.hostnameMatches,tryon:tryonEnabled(env)&&checks.hostnameMatches,probe:"configuration_only"});
     }
 
     if (url.pathname === "/api/config" && request.method === "GET") {

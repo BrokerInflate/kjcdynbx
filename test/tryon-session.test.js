@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createTryonSession} from "../public/tryon-session.js";
+const image="data:image/png;base64,AAAA";
+const sample=(hair,beard="keep")=>({hair,beard,label:hair+" / "+beard,image});
+test("gallery reopens exact combination without creating new entries",()=>{const s=createTryonSession();const x=s.put(sample("quiff","stubble"));assert.equal(s.get("quiff","stubble"),x);assert.equal(s.get("quiff","full"),null);assert.equal(s.list().length,1)});
+test("gallery replacement does not duplicate combinations",()=>{const s=createTryonSession();s.put(sample("quiff"));s.put(sample("quiff"));assert.equal(s.list().length,1)});
+test("gallery keeps newest six and evicts oldest",()=>{const s=createTryonSession();for(let i=0;i<7;i++)s.put(sample("style"+i));assert.equal(s.list().length,6);assert.equal(s.get("style0","keep"),null);assert.equal(s.list()[0].hair,"style6")});
+test("remove and clear release session entries",()=>{const s=createTryonSession();s.put(sample("quiff"));s.put(sample("buzz"));assert.equal(s.remove("quiff","keep"),true);assert.equal(s.get("quiff","keep"),null);s.clear();assert.deepEqual(s.list(),[])});
+test("gallery rejects remote or oversized image and invalid limit",()=>{const s=createTryonSession();assert.throws(()=>s.put({...sample("quiff"),image:"https://example.test/x"}));assert.throws(()=>s.put({...sample("quiff"),image:"data:image/png;base64,"+"A".repeat(6_000_100)}));assert.throws(()=>createTryonSession(7));assert.equal(s.list().length,0)});
