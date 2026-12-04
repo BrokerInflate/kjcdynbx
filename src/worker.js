@@ -1,4 +1,5 @@
 import { enabled, infer } from "./analysis.js";
+import { tryonEnabled, catalogue, makeTryonPrompt, generateTryon } from "./tryon.js";
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGES = 5;
 const MAX_TOTAL_FILE_BYTES = 20 * 1024 * 1024;
@@ -9,6 +10,7 @@ const MIN_IMAGE_SIDE = 256;
 const RATE_WINDOW_SECONDS = 10 * 60;
 const RATE_LIMIT_PER_IP = 5;
 const DAILY_ANALYSIS_LIMIT = 20;
+const DAILY_TRYON_LIMIT = 6;
 const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -37,12 +39,12 @@ export default {
 
     if (url.pathname === "/api/config" && request.method === "GET") {
       const active=enabled(env);
-      return json({ enabled:active, siteKey:active?env.TURNSTILE_SITE_KEY:null });
+      return json({ enabled:active, siteKey:active?env.TURNSTILE_SITE_KEY:null, tryon:tryonEnabled(env), styles:catalogue() });
     }
 
-    if (url.pathname === "/api/analyze") {
+    if (url.pathname === "/api/analyze" || url.pathname === "/api/tryon") {
       if (request.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
-      return handleAnalyze(request, env);
+      return handleAnalyze(request, env, url.pathname === "/api/tryon");
     }
 
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
@@ -67,13 +69,14 @@ export default {
   }
 };
 
-async function handleAnalyze(request, env) {
+async function handleAnalyze(request, env, isTryon = false) {
   const requestUrl = new URL(request.url);
   const origin = request.headers.get("origin");
   if (!isSameOrigin(origin, requestUrl.origin)) {
     return json({ error: "ORIGIN_NOT_ALLOWED", message: "Запрос должен быть отправлен с сайта БАРБЕРЛАБ КОНТУР." }, 403);
   }
 
+  if(isTryon && !tryonEnabled(env))return json({error:"TRYON_DISABLED",message:"Виртуальная примерка пока отключена."},503);
   const contentType = request.headers.get("content-type") || "";
   if (!/^multipart\/form-data\s*;\s*boundary=/i.test(contentType)) {
     return json({ error: "UNSUPPORTED_MEDIA_TYPE", message: "Ожидается multipart/form-data." }, 415);
@@ -169,6 +172,18 @@ async function handleAnalyze(request, env) {
   if (!enabled(env)) return json({error:"AI_NOT_IMPLEMENTED",message:"Облачный анализ пока отключён."},503);
   if(form.get("consent")!=="yes")return json({error:"CONSENT_REQUIRED",message:"Подтверди согласие на облачную обработку."},403);
   if(![1,3,5].includes(photos.length)||String(photos.length)!==form.get("mode"))return json({error:"INVALID_MODE",message:"Добавь все фотографии выбранного режима."},400);
+  if(isTryon){
+    const hair=form.get("hair"), beard=form.get("beard");
+    if(photos.length!==1)return json({error:"INVALID_PHOTO_COUNT",message:"Для примерки нужен один снимок анфас."},400);
+    try{makeTryonPrompt(hair,beard)}catch{return json({error:"INVALID_STYLE",message:"Выбери причёску или бороду для изменения."},400)}
+    const info=await inspectImageFile(photos[0]);
+    if(!info.ok||info.mime!=="image/jpeg"||Math.max(info.width,info.height)>512||photos[0].size>1024*1024)return json({error:"OPTIMIZATION_REQUIRED",message:"Не удалось подготовить снимок для примерки."},400);
+    let quota;
+    try{quota=await callGuard(env,"reserve-tryon")}catch{return json({error:"QUOTA_UNAVAILABLE",message:"Не удалось проверить дневной лимит."},503)}
+    if(quota.allowed!==true)return json({error:"DAILY_LIMIT",message:"Дневной лимит примерок или общая квота исчерпаны. Попробуй завтра."},429);
+    try{return json({result:await generateTryon(env.AI,photos[0],hair,beard)})}
+    catch{return json({error:"TRYON_FAILED",message:"Не удалось создать примерку. Автоматический повтор отключён."},502)}
+  }
   const images=[];
   for(const file of photos){
     const checked=await inspectImageFile(file);
@@ -213,8 +228,8 @@ export class AnalysisGuard {
       return json(this.checkRate(body.ipHash));
     }
 
-    if (path === "/reserve") {
-      return json(this.reserveDailyQuota());
+    if (path === "/reserve" || path === "/reserve-tryon") {
+      return json(this.reserveDailyQuota(path === "/reserve-tryon"));
     }
 
     return json({ error: "NOT_FOUND" }, 404);
@@ -240,7 +255,7 @@ export class AnalysisGuard {
     });
   }
 
-  reserveDailyQuota() {
+  reserveDailyQuota(isTryon = false) {
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
     const retentionDay = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -251,6 +266,12 @@ export class AnalysisGuard {
       const used = row?.used || 0;
       if (used >= DAILY_ANALYSIS_LIMIT) {
         return { allowed: false, used, limit: DAILY_ANALYSIS_LIMIT, resetAt };
+      }
+      const tryonKey=day+"~tryon";
+      if(isTryon){
+        const usedTryon=this.sql.exec("SELECT used FROM daily_usage WHERE day = ?",tryonKey).toArray()[0]?.used||0;
+        if(usedTryon>=DAILY_TRYON_LIMIT)return {allowed:false,used:usedTryon,limit:DAILY_TRYON_LIMIT,resetAt};
+        this.sql.exec("INSERT INTO daily_usage (day, used) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET used = used + 1",tryonKey);
       }
       this.sql.exec(
         "INSERT INTO daily_usage (day, used) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET used = used + 1",
