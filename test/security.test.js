@@ -199,3 +199,19 @@ test("adds security headers to static site responses", async () => {
   assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
   assert.match(response.headers.get("content-security-policy"), /frame-ancestors 'none'/);
 });
+
+test("tryon quota is six per day within shared twenty calls",()=>{
+ const {db,ctx}=makeCtx();const guard=new AnalysisGuard(ctx);
+ try{
+  for(let i=0;i<6;i++)assert.equal(guard.reserveDailyQuota(true).allowed,true);
+  const blocked=guard.reserveDailyQuota(true);assert.equal(blocked.allowed,false);assert.equal(blocked.limit,6);
+  for(let i=0;i<14;i++)assert.equal(guard.reserveDailyQuota().allowed,true);
+  assert.equal(guard.reserveDailyQuota().allowed,false);
+  assert.equal(guard.reserveDailyQuota(true).allowed,false);
+ }finally{db.close()}
+});
+test("disabled tryon refuses request before any inference or quota access",async()=>{
+ const origin="https://barberlab-kontur.artixxxxx.workers.dev";
+ const response=await worker.fetch(new Request(origin+"/api/tryon",{method:"POST",headers:{origin}}),{});
+ assert.equal(response.status,503);assert.equal((await response.json()).error,"TRYON_DISABLED");
+});

@@ -7,7 +7,8 @@
  function options(select,items){if(!Array.isArray(items))return;select.replaceChildren();for(const item of items){const o=document.createElement("option");o.value=item.id;o.textContent=item.name;select.append(o)}}
  options(hair,config.styles?.hair);options(beard,config.styles?.beard);
  if(config.enabled!==true||typeof config.siteKey!=="string")return;
- function clearTry(){compare.hidden=true;original.removeAttribute("src");edited.removeAttribute("src")}
+ const savePreview=document.querySelector("#savePreview");
+ function clearTry(){compare.hidden=true;original.removeAttribute("src");edited.removeAttribute("src");savePreview.hidden=true;savePreview.removeAttribute("href")}
  const oldInvalidate=invalidate;invalidate=function(){oldInvalidate();clearTry()};
  hair.onchange=beard.onchange=clearTry;
  if(config.tryon===true){tryButton.disabled=false;tryInfo.textContent="Оставь текущую причёску или выбери новую. Измени только бороду либо оба элемента. Одна примерка — один запрос."}
@@ -45,7 +46,7 @@
      output.append(grid);
      for(const [key,label] of Object.entries({best:"01 / Лучшие варианты",alternatives:"02 / Альтернативы",avoid:"03 / Менее подходящие"})){
        const section=node("section","","analysis-group");section.dataset.kind=key;section.append(node("h3",label));
-       const cards=node("div","","cards");for(const s of data.groups[key]){const card=node("article","","look");card.append(node("b",s.name),node("p",s.reason),node("small",s.feasibility));if(config.tryon){const button=node("button","Примерить","choose-btn");button.type="button";button.onclick=()=>{hair.value=s.id;clearTry();document.querySelector("#tryonTitle").scrollIntoView({block:"start"})};card.append(button)}cards.append(card)}section.append(cards);output.append(section)
+       const cards=node("div","","cards");for(const s of data.groups[key]){const card=node("article","","look");card.append(node("b",s.name),node("p",s.reason),node("small",s.feasibility));if(config.tryon){const button=node("button","Примерить","choose-btn");button.type="button";button.onclick=()=>{if(busy||validating)return;hair.value=s.id;clearTry();document.querySelector("#tryonTitle").scrollIntoView({block:"start"})};card.append(button)}cards.append(card)}section.append(cards);output.append(section)
      }
      output.append(node("p",config.tryon?"Выбери вариант для примерки. Итоговую форму и укладку обсуди с Имраном.":"Варианты пока без виртуальной примерки. Итоговую форму и укладку обсуди с Имраном.","section-note"));output.hidden=false;
    }
@@ -76,7 +77,7 @@
    if(!consent.checked){tryStatus.textContent="Подтверди согласие в разделе фотографий.";return}
    if(!token){tryStatus.textContent="Дождись проверки безопасности в разделе фотографий.";return}
    if(hair.value==="keep"&&beard.value==="keep"){tryStatus.textContent="Выбери изменение причёски или бороды.";return}
-   const ticket=revision, snapshot=photos[0], h=hair.value,b=beard.value;
+   const ticket=revision, snapshot=photos[0], h=hair.value,b=beard.value, label=hair.selectedOptions[0].textContent+" / "+beard.selectedOptions[0].textContent;
    busy=true;validating=true;clearTry();analyze.disabled=true;
    const controls=[...document.querySelectorAll(".mode button,.slot button"),clearPhotos,choosePhotos,consent,hair,beard,tryButton];
    controls.forEach(e=>e.disabled=true);tryStatus.textContent="Подготавливаем фото…";
@@ -90,7 +91,8 @@
      if(ticket!==revision)return;
      if(!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(data.result?.image||""))throw Error("Некорректное изображение.");
      original.src=snapshot.url;edited.src=data.result.image;
-     document.querySelector("#tryCaption").textContent="После · "+hair.selectedOptions[0].textContent+" / "+beard.selectedOptions[0].textContent;
+     document.querySelector("#tryCaption").textContent="После · "+label;
+     savePreview.href=data.result.image;savePreview.download="kontur-"+h+"-"+b+"."+(data.result.image.startsWith("data:image/png")?"png":data.result.image.startsWith("data:image/webp")?"webp":"jpg");savePreview.hidden=false;
      compare.hidden=false;tryStatus.textContent="Готово. Это AI-визуализация, а не гарантия совпадения с реальной стрижкой или ростом бороды.";
    }catch(e){if(ticket===revision)tryStatus.textContent=e.name==="TimeoutError"?"Превышено время ожидания. Запрос мог уже расходовать квоту.":e.message||"Ошибка примерки."}
    finally{token="";if(widget!==undefined)try{turnstile.reset(widget)}catch{};controls.forEach(e=>e.disabled=false);busy=false;validating=false;tryButton.disabled=!config.tryon;render()}
