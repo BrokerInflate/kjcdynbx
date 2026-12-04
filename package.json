@@ -9,9 +9,9 @@
     "test": "node --test"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.20.0"
   },
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.13"
   }
 }
