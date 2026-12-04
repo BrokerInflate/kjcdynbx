@@ -39,7 +39,7 @@ export default {
       return handleAnalyze(request, env);
     }
 
-    if (url.pathname.startsWith("/api/")) {
+    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       return json({ error: "NOT_FOUND", message: "API endpoint not found." }, 404);
     }
 
