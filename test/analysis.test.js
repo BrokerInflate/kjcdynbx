@@ -22,3 +22,21 @@ test("multi-angle prompt still limits invisible scalp conclusions",()=>{
  const prompt=makePrompt(3);
  assert.match(prompt,/Три фото не показывают макушку и затылок/);
 });
+
+test("Gemma 4 inference disables thinking and uses the supported completion token parameter",async()=>{
+ let received;
+ await infer({run:async(model,params)=>{received=params;return wrap(example())}},["data:image/jpeg;base64,abc"]);
+ assert.equal(received.chat_template_kwargs.enable_thinking,false);
+ assert.equal(received.max_completion_tokens,2400);
+ assert.equal(Object.hasOwn(received,"max_tokens"),false);
+});
+test("inference failures identify the failing stage without retrying",async()=>{
+ await assert.rejects(
+  infer({run:async()=>{throw new Error("provider unavailable")}},["data:image/jpeg;base64,abc"]),
+  error=>error.stage==="model_call"&&error.cause?.message==="provider unavailable"
+ );
+ await assert.rejects(
+  infer({run:async()=>wrap({status:"broken"})},["data:image/jpeg;base64,abc"]),
+  error=>error.stage==="response_validation"
+ );
+});
