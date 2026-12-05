@@ -11,3 +11,14 @@ test("retake is returned without fabricated recommendations",()=>assert.deepEqua
 test("invalid or truncated outputs fail",()=>{assert.throws(()=>parseAnalysis({response:"{"}));const x=example();x.groups.best.pop();assert.throws(()=>parseAnalysis(wrap(x)))});
 test("one photo confidence capped, one call, images supplied",async()=>{let calls=0;const r=await infer({run:async(model,params)=>{calls++;assert.equal(params.messages[0].content.filter(p=>p.type==="image_url").length,1);return wrap(example())}},["data:image/jpeg;base64,abc"]);assert.equal(calls,1);assert.equal(r.confidence,"medium")});
 test("activation fails closed",()=>{assert.equal(enabled({AI_ENABLED:"false"}),false);assert.equal(enabled({AI_ENABLED:"true",AI:{run(){}}}),false)});
+
+test("single-photo prompt limits hair-density claims and clarifies beard recommendation",()=>{
+ const prompt=makePrompt(1);
+ assert.match(prompt,/Неясно по одному ракурсу/);
+ assert.match(prompt,/РЕКОМЕНДУЕМЫЙ стиль бороды/);
+ assert.match(prompt,/confidence не выше medium/);
+});
+test("multi-angle prompt still limits invisible scalp conclusions",()=>{
+ const prompt=makePrompt(3);
+ assert.match(prompt,/Три фото не показывают макушку и затылок/);
+});
