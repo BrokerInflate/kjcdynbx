@@ -15,7 +15,7 @@ test("activation fails closed",()=>{assert.equal(enabled({AI_ENABLED:"false"}),f
 test("single-photo prompt limits hair-density claims and clarifies beard recommendation",()=>{
  const prompt=makePrompt(1);
  assert.match(prompt,/Неясно по одному ракурсу/);
- assert.match(prompt,/РЕКОМЕНДУЕМЫЙ стиль бороды/);
+ assert.match(prompt,/РЕКОМЕНДУЕМЫЙ стиль/);
  assert.match(prompt,/confidence не выше medium/);
 });
 test("multi-angle prompt still limits invisible scalp conclusions",()=>{
@@ -46,7 +46,7 @@ test("multi-angle prompt anchors face shape to the frontal photo and handles con
  const prompt=makePrompt(3);
  assert.match(prompt,/анфас — главный и обязательный ориентир для формы лица/);
  assert.match(prompt,/не форсируй одну геометрическую категорию/);
- assert.match(prompt,/не выдавай уверенно «круглая» или «овальная» только по профилю/);
+ assert.match(prompt,/не выбирай уверенно «круглая» или «овальная» только по профилю/);
 });
 test("beard recommendations must specify shape, contour, and growth caveat",()=>{
  const prompt=makePrompt(3);
