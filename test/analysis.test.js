@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseAnalysis,infer,enabled,STYLES} from "../src/analysis.js";
+import {parseAnalysis,infer,enabled,STYLES,makePrompt} from "../src/analysis.js";
 const keys=Object.keys(STYLES);
 const row=id=>({id,reason:"Учитывает форму лица",feasibility:"Сейчас"});
 const example=()=>({status:"ok",metrics:{face:"Овальная",texture:"Прямые",density:"Неясно по фото",length:"4–6 см",beard:"Короткая"},confidence:"high",notes:"Оценка предварительная",groups:{best:keys.slice(0,3).map(row),alternatives:keys.slice(3,6).map(row),avoid:keys.slice(6,9).map(row)}});
