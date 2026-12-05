@@ -40,3 +40,23 @@ test("inference failures identify the failing stage without retrying",async()=>{
   error=>error.stage==="response_validation"
  );
 });
+
+
+test("multi-angle prompt anchors face shape to the frontal photo and handles conflicting angles conservatively",()=>{
+ const prompt=makePrompt(3);
+ assert.match(prompt,/анфас — главный и обязательный ориентир для формы лица/);
+ assert.match(prompt,/не форсируй одну геометрическую категорию/);
+ assert.match(prompt,/не выдавай уверенно «круглая» или «овальная» только по профилю/);
+});
+test("beard recommendations must specify shape, contour, and growth caveat",()=>{
+ const prompt=makePrompt(3);
+ assert.match(prompt,/короткая boxed beard/);
+ assert.match(prompt,/плотность роста позволяет/);
+ assert.match(prompt,/более короткими боками и чуть большей длиной на подбородке/);
+});
+test("best styles cover distinct length scenarios",()=>{
+ const prompt=makePrompt(3);
+ assert.match(prompt,/один вариант, максимально сохраняющий текущую длину/);
+ assert.match(prompt,/один вариант со средней\/текстурной длиной/);
+ assert.match(prompt,/один более короткий вариант/);
+});
