@@ -69,7 +69,7 @@ import { createTryonSession } from "./tryon-session.js";
    document.querySelector("#resultText").textContent=data.status==="retake"?data.message:"Оценка по видимым признакам · уверенность: "+({low:"низкая",medium:"средняя",high:"высокая"}[data.confidence]||"не определена")+". "+data.notes;
    if(data.status==="ok"){
      const grid=node("div","","analysis-metrics");
-     for(const [key,label] of Object.entries({face:"◎ Форма лица",texture:"≋ Тип волос",density:"▥ Видимая густота",length:"↗ Оптимальная длина",beard:"◇ Борода"})){
+     for(const [key,label] of Object.entries({face:"◎ Форма лица",texture:"≋ Тип волос",density:"▥ Видимая густота",length:"↗ Оптимальная длина",beard:"◇ Рекомендуемая борода"})){
        const card=node("div","","metric");card.append(node("small",label),node("strong",data.metrics[key]));grid.append(card)
      }
      output.append(grid);
