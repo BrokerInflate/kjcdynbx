@@ -44,7 +44,7 @@ import { createTryonSession } from "./tryon-session.js";
 
  let widget, token="", busy=false;
  const load=document.createElement("script");load.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";load.async=true;
- load.onload=()=>{widget=turnstile.render("#challenge",{sitekey:config.siteKey,action:"analyze",theme:"dark",callback:t=>{token=t},"expired-callback":()=>{token=""},"error-callback":()=>{token="";tell("Не удалось пройти проверку безопасности.",true)}})};
+ load.onload=()=>{widget=turnstile.render("#challenge",{sitekey:config.siteKey,action:"analyze",theme:"dark",callback:t=>{token=t;console.info("[Kontur] Turnstile verification passed")},"expired-callback":()=>{token="";tell("Проверка безопасности истекла. Обнови её перед анализом.",true)},"timeout-callback":()=>{token="";tell("Проверка безопасности заняла слишком много времени. Попробуй ещё раз.",true)},"error-callback":code=>{token="";const diagnostic=String(code??"unknown").slice(0,16);console.warn("[Kontur] Turnstile error code:",diagnostic);tell("Cloudflare не завершил проверку (код "+diagnostic+"). Не закрывай это окно — пришли мне код ошибки.",true);return false}})};
  load.onerror=()=>tell("Защита не загрузилась. Обнови страницу.",true);
  document.head.append(load);panel.hidden=false;
  analyze.textContent="НАЧАТЬ AI-АНАЛИЗ ↗";
