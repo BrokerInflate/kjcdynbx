@@ -57,8 +57,32 @@ export async function infer(ai,images){
  for(let i=0;i<images.length;i++){
    const a=images[i];parts.push({type:"text",text:"Ракурс: "+views[i]},{type:"image_url",image_url:{url:a}});
  }
- const output=await ai.run(MODEL,{messages:[{role:"user",content:parts}],max_tokens:2400,temperature:0.2,stream:false,store:false});
- const result=parseAnalysis(output);
+ let output;
+ try{
+   output=await ai.run(MODEL,{
+     messages:[{role:"user",content:parts}],
+     max_completion_tokens:2400,
+     temperature:0.2,
+     stream:false,
+     store:false,
+     // Gemma 4 enables reasoning by default. Disable it for this strict JSON extraction task.
+     chat_template_kwargs:{enable_thinking:false}
+   });
+ }catch(error){
+   const failure=new Error("Workers AI inference request failed");
+   failure.stage="model_call";
+   failure.cause=error;
+   throw failure;
+ }
+ let result;
+ try{
+   result=parseAnalysis(output);
+ }catch(error){
+   const failure=new Error("Workers AI returned an invalid analysis payload");
+   failure.stage="response_validation";
+   failure.cause=error;
+   throw failure;
+ }
  if(result.status==="ok"&&images.length===1&&result.confidence==="high")result.confidence="medium";
  return result;
 }

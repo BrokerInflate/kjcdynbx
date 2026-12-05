@@ -95,7 +95,7 @@ import { createTryonSession } from "./tryon-session.js";
      fd.append("mode",String(mode));fd.append("consent","yes");fd.append("cf-turnstile-response",token);
      tell("AI анализирует форму лица и волосы…");
      const response=await fetch("/api/analyze",{method:"POST",body:fd,signal:AbortSignal.timeout(90000)});
-     const data=await response.json().catch(()=>null);if(!response.ok||!data?.result)throw Error(data?.message||"Сервис анализа временно недоступен.");
+     const data=await response.json().catch(()=>null);if(!response.ok||!data?.result)throw Error((data?.message||"Сервис анализа временно недоступен.")+(data?.incidentId?" Код: "+data.incidentId:""));
      if(ticket===revision){show(data.result);tell(data.result.status==="retake"?"Нужны другие фотографии.":"Анализ завершён.")}
    }catch(e){if(ticket===revision)tell(e.name==="TimeoutError"?"Превышено время ожидания. Запрос мог уже расходовать квоту.":e.message||"Ошибка анализа.",true)}
    finally{token="";if(widget!==undefined)try{turnstile.reset(widget)}catch{};controls.forEach(e=>e.disabled=false);busy=false;validating=false;tryButton.disabled=!config.tryon;render();renderGallery()}

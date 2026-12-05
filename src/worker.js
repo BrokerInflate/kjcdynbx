@@ -213,7 +213,21 @@ async function handleAnalyze(request, env, isTryon = false) {
   try{
     const result=await infer(env.AI,images);
     return json({result});
-  }catch{return json({error:"ANALYSIS_FAILED",message:"Не удалось получить корректный результат. Попробуй позже; автоматический повтор отключён."},502)}
+  }catch(error){
+    const incidentId=crypto.randomUUID();
+    const cause=error?.cause;
+    // Keep diagnostics server-side; never log prompts, image bytes, Turnstile tokens, or IP addresses.
+    console.error("ANALYSIS_FAILED",{
+      incidentId,
+      stage:typeof error?.stage==="string"?error.stage:"unknown",
+      errorName:typeof error?.name==="string"?error.name.slice(0,80):"Error",
+      errorMessage:String(error?.message||"Unknown error").slice(0,240),
+      causeName:typeof cause?.name==="string"?cause.name.slice(0,80):undefined,
+      causeMessage:cause?.message?String(cause.message).slice(0,240):undefined,
+      imageCount:images.length
+    });
+    return json({error:"ANALYSIS_FAILED",message:"Не удалось получить корректный результат. Попробуй позже; автоматический повтор отключён.",incidentId},502)
+  }
 
 }
 
